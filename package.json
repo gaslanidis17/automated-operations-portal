@@ -1,0 +1,17 @@
+{
+  "name": "automated-operations-portal",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Multi-tenant fleet stakeholder portal on Google Apps Script, with synthetic data.",
+  "scripts": {
+    "login": "clasp login",
+    "push": "clasp push --force",
+    "release": "node scripts/release.js"
+  },
+  "config": {
+    "deploymentId": "AKfycbwSK9PBaw3DLnOlor96ypVvqmmHzVU_HGvUqyQGWZerXgIjTzcNsvBUtsu5YAnM0VEsIQ"
+  },
+  "devDependencies": {
+    "@google/clasp": "^2.4.2"
+  }
+}
