@@ -8,6 +8,12 @@ const PORTAL = Object.freeze({
   SESSION_TTL_SECONDS: 6 * 60 * 60,
   MAX_LOGIN_ATTEMPTS: 5,
   LOGIN_LOCK_SECONDS: 15 * 60,
+  // Apps Script cannot see the caller's IP, so a per-code counter alone does
+  // not slow down someone trying many different codes. This global window
+  // caps failed logins across all codes. Trade-off: a flood of bad attempts
+  // can briefly block everyone, which is acceptable for a read-only demo.
+  MAX_GLOBAL_FAILURES: 100,
+  GLOBAL_FAILURE_WINDOW_SECONDS: 15 * 60,
   MAX_RESULTS: 500,
 });
 
@@ -76,13 +82,15 @@ function login(accessCode) {
   const rateKey = loginRateKey_(code);
   const cache = CacheService.getScriptCache();
   const attempts = Number(cache.get(rateKey) || 0);
-  if (attempts >= PORTAL.MAX_LOGIN_ATTEMPTS) {
+  const globalFailures = readGlobalFailures_(cache);
+  if (attempts >= PORTAL.MAX_LOGIN_ATTEMPTS || globalFailures >= PORTAL.MAX_GLOBAL_FAILURES) {
     throw new Error('Too many attempts. Please wait 15 minutes and try again.');
   }
 
   const stakeholder = findStakeholderByCode_(code);
   if (!stakeholder) {
     cache.put(rateKey, String(attempts + 1), PORTAL.LOGIN_LOCK_SECONDS);
+    recordGlobalFailure_(cache);
     throw new Error('Invalid access code.');
   }
 
@@ -596,6 +604,38 @@ function createSessionToken_() {
 
 function sessionKey_(token) {
   return 'session_' + token;
+}
+
+const GLOBAL_FAILURE_KEY = 'login_failures_global';
+
+/**
+ * Counts failed logins across all codes in a fixed window. The window starts
+ * at the first failure and is not extended by later failures.
+ */
+function recordGlobalFailure_(cache) {
+  // Best effort: if the lock is busy, count without it rather than fail the login.
+  const lock = LockService.getScriptLock();
+  const locked = lock.tryLock(2000);
+  try {
+    const raw = cache.get(GLOBAL_FAILURE_KEY);
+    const state = raw ? JSON.parse(raw) : { count: 0, startedAt: Date.now() };
+    state.count += 1;
+    const elapsed = Math.floor((Date.now() - state.startedAt) / 1000);
+    const remaining = Math.max(1, PORTAL.GLOBAL_FAILURE_WINDOW_SECONDS - elapsed);
+    cache.put(GLOBAL_FAILURE_KEY, JSON.stringify(state), remaining);
+  } finally {
+    if (locked) lock.releaseLock();
+  }
+}
+
+function readGlobalFailures_(cache) {
+  const raw = cache.get(GLOBAL_FAILURE_KEY);
+  if (!raw) return 0;
+  try {
+    return Number(JSON.parse(raw).count) || 0;
+  } catch (error) {
+    return 0;
+  }
 }
 
 function loginRateKey_(code) {
