@@ -2,6 +2,22 @@
 
 These tests focus on the highest-risk requirement: one company must never receive another company's courier rows.
 
+## Automated tests
+
+`Tests.gs` runs the server-side checks below against the live sheets. Open the
+bound spreadsheet and choose **Stakeholder Portal → Run tenant-isolation tests**,
+or run `runPortalTests_` from the Apps Script editor. Run it before every
+deployment.
+
+It checks that each company gets only its own rows, that searching for another
+company's courier returns nothing, that no filter combination widens the result,
+that a `company_id` sent from the browser is ignored, and that invalid codes and
+session tokens are rejected. The tests were also checked by deliberately removing
+the tenant filter: five of them fail, as they should.
+
+The tests below that need a browser or the sharing settings (portal notice,
+expired session, sheet isolation) are still manual.
+
 ## Test data
 
 Use the 200 synthetic rows created by `setupPortal_`. The courier ID prefixes make accidental cross-company results easy to spot:

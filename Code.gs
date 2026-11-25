@@ -172,7 +172,19 @@ function onOpen() {
     .addItem('Initialize prototype', 'setupPortal_')
     .addItem('Create stakeholder access', 'promptCreateStakeholder_')
     .addItem('Rotate stakeholder access', 'promptRotateStakeholder_')
+    .addSeparator()
+    .addItem('Run tenant-isolation tests', 'promptRunTests_')
     .addToUi();
+}
+
+function promptRunTests_() {
+  let report;
+  try {
+    report = runPortalTests_();
+  } catch (error) {
+    report = error.message;
+  }
+  SpreadsheetApp.getUi().alert('Tenant-isolation tests', report, SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
 function setupPortal_() {
