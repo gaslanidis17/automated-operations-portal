@@ -37,6 +37,7 @@ The dashboard shows company-scoped records, summary metrics and filters for tick
 ![Northstar dashboard](screenshots/northstar-dashboard.png)
 
 Logging in with a different stakeholder account returns a different set of records and summary metrics. The browser never chooses the company; the company is taken from the authenticated server-side session.
+
 ## Why I built it
 
 The idea came from a pretty common operations problem: the data already exists, but every stakeholder needs a different part of it.
@@ -55,7 +56,7 @@ The browser cannot choose another company or request another fleet's data.
 - Links each session to one fictional fleet
 - Filters records on the server, not just in the browser
 - Uses random, expiring session tokens
-- Includes login rate limiting
+- Limits failed logins per code and across all codes
 - Lets users search and filter by status, date and termination outcome
 - Keeps the stakeholder view read-only
 - Logs successful logins and record views
@@ -124,22 +125,44 @@ The dataset contains no real names, phone numbers, email addresses, home address
 | File | What it does |
 |---|---|
 | `Code.gs` | Authentication, sessions, tenant filtering, setup and audit logging |
+| `Tests.gs` | Automated tenant-isolation tests, run inside Apps Script |
 | `Index.html` | Login page and stakeholder dashboard |
 | `appsscript.json` | Apps Script runtime settings and OAuth scopes |
-| `SECURITY_TESTS.md` | Tenant-isolation test cases |
-| `.gitignore` | Keeps local Apps Script and environment files out of Git |
+| `SECURITY_TESTS.md` | Tenant-isolation test plan, automated and manual |
+| `CHANGELOG.md` | What changed in each release |
+| `scripts/release.js` | Pushes, deploys and tags a release |
+| `.clasp.json.example` | Template for linking your local copy to an Apps Script project |
+
+## How I work on it
+
+I edit the code locally, keep it in Git, and use [clasp](https://github.com/google/clasp) to push it to Apps Script. Nothing is edited directly in the browser editor.
+
+```text
+edit locally -> commit -> npm run push -> run tests in Apps Script -> npm run release -> git push --tags
+```
+
+`npm run release` refuses to run with uncommitted changes, updates the existing web-app deployment (so the demo link never changes), and tags the commit with the version from `package.json`. Each release is listed in [CHANGELOG.md](CHANGELOG.md) and on the GitHub Releases page.
+
+The live demo is the only environment. In a real team I would add a separate test deployment and promote releases from test to production.
 
 ## Run your own copy
 
-1. Create a Google Sheet and keep it restricted.
-2. Open **Extensions → Apps Script**.
-3. Replace the default `Code.gs` with the version in this repo.
-4. Add an HTML file called `Index` and paste in `Index.html`.
-5. Enable the manifest in Apps Script Project Settings and use `appsscript.json`.
-6. Run `setupPortal_` once and approve the required permissions.
-7. Reload the Sheet.
-8. Deploy the script as a web app running as the owner.
-9. Test all three demo accounts before sharing the link.
+You need Node.js and a Google account.
+
+1. Create a Google Sheet and keep it restricted. Open **Extensions → Apps Script** and copy the script ID from **Project Settings**.
+2. Clone this repo and install clasp:
+   ```bash
+   git clone https://github.com/gaslanidis17/automated-operations-portal.git
+   cd automated-operations-portal
+   npm install
+   npx clasp login
+   ```
+3. Turn on the Apps Script API at <https://script.google.com/home/usersettings>.
+4. Copy `.clasp.json.example` to `.clasp.json` and paste in your script ID.
+5. Push the code: `npm run push`.
+6. Reload the Sheet, then run **Stakeholder Portal → Initialize prototype** and approve the permissions.
+7. Run **Stakeholder Portal → Run tenant-isolation tests**. All tests should pass.
+8. In Apps Script, deploy as a web app running as the owner, then put your deployment ID in `package.json` under `config.deploymentId` so `npm run release` updates it.
 
 The setup is idempotent. It creates missing tabs and only adds data to empty ones. If it finds an existing tab with unexpected headers, it stops instead of overwriting anything.
 
@@ -178,5 +201,7 @@ This repo does not include a real Jira or monday.com connector. Authentication, 
 - Google Sheets is fine for a lightweight demo, but not for high-volume production use.
 - The demo access-code setup is not a replacement for proper enterprise identity management.
 - The public portal is read-only.
+- Apps Script cannot see the caller's IP address, so failed logins are also capped globally. A flood of bad attempts can lock everyone out for up to 15 minutes. That is acceptable for a demo, not for production.
+- There is one environment. A real deployment would have separate test and production deployments.
 - A real deployment would need monitoring, credential rotation, access reviews and data-retention rules.
 - At larger scale, I would move authentication to a managed identity provider and the data to a proper database or API.
