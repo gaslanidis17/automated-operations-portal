@@ -128,6 +128,8 @@ function getPortalData(sessionToken, filters) {
   const session = requireSession_(sessionToken);
   const safeFilters = sanitiseFilters_(filters || {});
   const records = readCompanyRecords_(session.companyId, safeFilters);
+  const truncated = records.length > PORTAL.MAX_RESULTS;
+  if (truncated) records.length = PORTAL.MAX_RESULTS;
   appendAudit_(session, 'view_records', records.length, JSON.stringify(safeFilters));
 
   const summary = records.reduce(function (acc, record) {
@@ -145,7 +147,7 @@ function getPortalData(sessionToken, filters) {
     companyName: session.companyName,
     summary: summary,
     records: records,
-    truncated: records.length >= PORTAL.MAX_RESULTS,
+    truncated: truncated,
     generatedAt: new Date().toISOString(),
   };
 }
@@ -398,11 +400,13 @@ function readCompanyRecords_(companyId, filters) {
       notes: safeCell_(row[headers.notes]),
       isRecent: Boolean(actionDate && actionDate.getTime() >= recentCutoff),
     });
-    if (result.length >= PORTAL.MAX_RESULTS) break;
   }
 
+  // Sort first, then cap, so a large company sees its newest records rather
+  // than whichever rows happen to sit at the top of the sheet.
   result.sort(function (a, b) { return b.actionDate.localeCompare(a.actionDate); });
-  return result;
+  // One extra row lets the caller tell whether anything was cut off.
+  return result.slice(0, PORTAL.MAX_RESULTS + 1);
 }
 
 function sanitiseFilters_(filters) {
